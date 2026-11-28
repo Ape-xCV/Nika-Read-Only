@@ -101,6 +101,7 @@ file_BhyveSmbiosPlatformDxe="$(pwd)/ovmf/OvmfPkg/Bhyve/SmbiosPlatformDxe/SmbiosP
           file_QemuFwCfgPei="$(pwd)/ovmf/OvmfPkg/Library/QemuFwCfgLib/QemuFwCfgPei.c"
           file_QemuFwCfgSec="$(pwd)/ovmf/OvmfPkg/Library/QemuFwCfgLib/QemuFwCfgSec.c"
    file_X86QemuLoadImageLib="$(pwd)/ovmf/OvmfPkg/Library/X86QemuLoadImageLib/X86QemuLoadImageLib.c"
+            file_PlatformId="$(pwd)/ovmf/OvmfPkg/PlatformPei/PlatformId.c"
         file_FwBlockService="$(pwd)/ovmf/OvmfPkg/QemuFlashFvbServicesRuntimeDxe/FwBlockService.c"
              file_QemuFlash="$(pwd)/ovmf/OvmfPkg/QemuFlashFvbServicesRuntimeDxe/QemuFlash.c"
      file_QVD_ComponentName="$(pwd)/ovmf/OvmfPkg/QemuVideoDxe/ComponentName.c"
@@ -149,6 +150,7 @@ if [[ -f "$file_QemuFwCfgMmioPei" ]]; then rm "$file_QemuFwCfgMmioPei"; fi
 if [[ -f "$file_QemuFwCfgPei" ]]; then rm "$file_QemuFwCfgPei"; fi
 if [[ -f "$file_QemuFwCfgSec" ]]; then rm "$file_QemuFwCfgSec"; fi
 if [[ -f "$file_X86QemuLoadImageLib" ]]; then rm "$file_X86QemuLoadImageLib"; fi
+if [[ -f "$file_PlatformId" ]]; then rm "$file_PlatformId"; fi
 if [[ -f "$file_FwBlockService" ]]; then rm "$file_FwBlockService"; fi
 if [[ -f "$file_QemuFlash" ]]; then rm "$file_QemuFlash"; fi
 if [[ -f "$file_QVD_ComponentName" ]]; then rm "$file_QVD_ComponentName"; fi
@@ -449,6 +451,10 @@ sed -i "$file_X86QemuLoadImageLib" -e  '/kernel loader is disabled/{n;d;}'
 sed -i "$file_X86QemuLoadImageLib" -Ee "s/OVMF: Fallback to insecure legacy linux kernel loader is disabled./UEFI: Fallback to insecure kernel loader is disabled./"
 sed -i "$file_X86QemuLoadImageLib" -e  '/insecure and deprecated/{n;d;}'
 sed -i "$file_X86QemuLoadImageLib" -Ee "s/OVMF: Using legacy linux kernel loader \(insecure and deprecated\)./UEFI: Using insecure kernel loader./"
+
+echo "  $file_PlatformId"
+echo "org.tianocode/                                    -> $org_tianocore/"
+sed -i "$file_PlatformId" -Ee "s/org.tianocode\//$org_tianocore\//"
 
 echo "  $file_FwBlockService"
 echo "QEMU flash                                        -> $fwcfg Flash"
