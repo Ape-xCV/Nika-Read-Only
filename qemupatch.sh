@@ -969,8 +969,9 @@ sed -i "$file_pcq35_c" -Ee "s/smbios_memory_device_size = 16/smbios_memory_devic
 
 echo "  $file_vapic_c"
 get_new_string_57
-echo "kvmvapic.bin                                      -> ${suffix}.bin"
-sed -i "$file_vapic_c" -Ee "s/kvmvapic.bin/${suffix}.bin/"
+kvmvapic_bin="$suffix"
+echo "kvmvapic.bin                                      -> ${kvmvapic_bin}.bin"
+sed -i "$file_vapic_c" -Ee "s/kvmvapic.bin/${kvmvapic_bin}.bin/"
 
 echo "  $file_smbusich9_c"
 if [[ "${cpu_vendor:1}" == "AuthenticAMD" ]]; then
@@ -2438,6 +2439,8 @@ echo "$QEMU_DEST/smbios.bin"
 
 
 sudo mkdir -p /usr/local/share/qemu
+sudo rm -f "/usr/local/share/qemu/*.bin"
+sudo cp -f "$(pwd)/../pc-bios/kvmvapic.bin" "/usr/local/share/qemu/${kvmvapic_bin}.bin"
 #sudo cp -f "$(pwd)/../pc-bios/kvmvapic.bin" "/usr/local/share/qemu/kvmvapic.bin"
 #sudo cp -f "$(pwd)/../pc-bios/efi-e1000e.rom" "/usr/local/share/qemu/efi-e1000e.rom"
 #sudo cp -f "$(pwd)/../pc-bios/vgabios-stdvga.bin" "/usr/local/share/qemu/vgabios-stdvga.bin"
