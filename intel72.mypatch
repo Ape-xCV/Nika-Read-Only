@@ -31,8 +31,8 @@
  			ent->eax = 0;
  			ent->ebx = signature[0];
 --- a/arch/x86/kvm/x86.c	2026-11-01 12:44:45.000000000 +0000
-+++ b/arch/x86/kvm/x86.c	2026-11-22 15:42:27.122133675 +0000
-@@ -3638,6 +3638,10 @@
++++ b/arch/x86/kvm/x86.c	2026-11-29 14:34:07.023693334 +0000
+@@ -3638,11 +3638,16 @@
  			/* R bits, i.e. writes are ignored, but don't fault. */
  			data = data & ~MSR_IA32_MISC_ENABLE_EMON;
  			data |= old_val & MSR_IA32_MISC_ENABLE_EMON;
@@ -43,7 +43,14 @@
  		}
  
  		if (!kvm_check_has_quirk(vcpu->kvm, KVM_X86_QUIRK_MISC_ENABLE_NO_MWAIT) &&
-@@ -3931,6 +3935,9 @@
+ 		    ((old_val ^ data)  & MSR_IA32_MISC_ENABLE_MWAIT)) {
+-			if (!guest_cpu_cap_has(vcpu, X86_FEATURE_XMM3))
++//			if (!guest_cpu_cap_has(vcpu, X86_FEATURE_XMM3))  // NIKA removed
++			if (!guest_cpu_cap_has(vcpu, X86_FEATURE_XMM3) || report_ignored_msrs)  // NIKA added
+ 				return 1;
+ 			vcpu->arch.ia32_misc_enable_msr = data;
+ 			vcpu->arch.cpuid_dynamic_bits_dirty = true;
+@@ -3931,6 +3936,9 @@
  int kvm_get_msr_common(struct kvm_vcpu *vcpu, struct msr_data *msr_info)
  {
  	switch (msr_info->index) {
@@ -53,7 +60,7 @@
  	case MSR_IA32_PLATFORM_ID:
  	case MSR_IA32_EBL_CR_POWERON:
  	case MSR_IA32_LASTBRANCHFROMIP:
-@@ -8529,6 +8536,15 @@
+@@ -8529,6 +8537,15 @@
  		return 0;
  	}
  
@@ -69,7 +76,7 @@
  	kvm_queue_exception_p(vcpu, DB_VECTOR, dr6);
  	return 1;
  }
-@@ -12495,6 +12511,7 @@
+@@ -12495,6 +12512,7 @@
  	kvm->arch.pre_fault_allowed =
  		type == KVM_X86_DEFAULT_VM || type == KVM_X86_SW_PROTECTED_VM;
  	kvm->arch.disabled_quirks = kvm_caps.inapplicable_quirks & kvm_caps.supported_quirks;
