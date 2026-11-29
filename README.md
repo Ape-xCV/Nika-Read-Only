@@ -324,9 +324,9 @@ cd "linux-tkg/RPMs"
 sudo dnf install kernel-6.19.14_tkg_eevdf-1.x86_64.rpm
 ```
 
-- Edit `/etc/default/grub`, add **mitigations=auto**:
+- Edit **/etc/default/grub**, add `idle=poll mitigations=auto`:
 ```shell
-GRUB_CMDLINE_LINUX="mitigations=auto ..."
+GRUB_CMDLINE_LINUX="idle=poll mitigations=auto ..."
 ```
 
 - Update GRUB configuration and restart Linux PC:
