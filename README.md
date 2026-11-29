@@ -379,6 +379,8 @@ sudo chmod 666 /var/lib/libvirt/images/win10.img
     <summary>Spoiler</summary>
 
   ```shell
+      <qemu:arg value="-overcommit"/>
+      <qemu:arg value="cpu-pm=on"/>
       <qemu:arg value="-smbios"/>
       <qemu:arg value="file=/usr/local/bin/smbios.bin"/>
     </qemu:commandline>
