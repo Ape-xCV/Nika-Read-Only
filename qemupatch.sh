@@ -605,7 +605,7 @@ sed -i "$file_amlbuild_c" -e  's/build_append_int_noprefix(tbl, 0 \/\* Unspecifi
 echo "    if (f->rev <= 4) {"
 echo "        v v v v v v v v v v v v v v v v v v v v v v v v v v"
 echo "        build_append_int_noprefix(tbl, 0, 1); /* Reserved */"
-##sed -i "$file_amlbuild_c" -Ee "/    if \(f->rev <= 4\) \{/a\        build_append_int_noprefix(tbl, 0, 1); /* Reserved */"
+##sed -i "$file_amlbuild_c" -Ee "/    if \(f->rev <= 4\) \{/a\        build_append_int_noprefix(tbl, 0, 24); /* Reserved */"
 get_new_string_57
 echo "\"QEMU\"                                            -> \"$prefix$suffix\""
 sed -i "$file_amlbuild_c" -Ee "s/\"QEMU\"/\"$prefix$suffix\"/"
@@ -656,10 +656,18 @@ echo "\"QEMUQEQEMUQEMU\1\0\0\0\"                          -> \"$dsdt_oem_id$dsdt
 sed -i "$file_acpi_core_c" -Ee "s/\"QEMUQEQEMUQEMU\\\\1\\\\0\\\\0\\\\0\"/\"$dsdt_oem_id$dsdt_oem_table\" \"\\\\x${dsdt_oem_rev:6:2}\" \"\\\\x${dsdt_oem_rev:4:2}\" \"\\\\x${dsdt_oem_rev:2:2}\" \"\\\\x${dsdt_oem_rev:0:2}\"/"
 echo "\"QEMU\1\0\0\0\"                                    -> \"$dsdt_asl_id\" \"\x${dsdt_asl_rev:6:2}\" \"\x${dsdt_asl_rev:4:2}\" \"\x${dsdt_asl_rev:2:2}\" \"\x${dsdt_asl_rev:0:2}\""
 sed -i "$file_acpi_core_c" -Ee "s/\"QEMU\\\\1\\\\0\\\\0\\\\0\"/\"$dsdt_asl_id\" \"\\\\x${dsdt_asl_rev:6:2}\" \"\\\\x${dsdt_asl_rev:4:2}\" \"\\\\x${dsdt_asl_rev:2:2}\" \"\\\\x${dsdt_asl_rev:0:2}\"/"
-echo "        case 0: /* soft power off */"
-echo "        v v v v v v v v v v v v v v"
-echo "        case 7:"
-sed -i "$file_acpi_core_c" -Ee "/        case 0: \/\* soft power off \*\//a\        case 7:"
+echo "case 0: /* soft power off */                      -> case 7: /* soft power off */"
+echo "qemu_system_suspend_request();                    -> warn_report(\"qemu_system_suspend_request\");"
+sed -i "$file_acpi_core_c" -Ee "s/case 0: \/\* soft power off \*\//case 7: \/* soft power off *\//"
+sed -i "$file_acpi_core_c" -Ee "s/qemu_system_suspend_request\(\);/warn_report(\"qemu_system_suspend_request\");\n\
+            \/\/qemu_system_suspend_request();/"
+echo "            if (sus_typ == ar->pm1.cnt.s4_val) { /* S4 request */"
+echo "            v v v v v v v v v v v v v v v v v v v v v v v v v v v"
+echo "                warn_report("qapi_event_send_suspend_disk");"
+sed -i "$file_acpi_core_c" -e  '/            if (sus_typ == ar->pm1.cnt.s4_val) { \/\* S4 request \*\//{n;N;d;}'
+sed -i "$file_acpi_core_c" -Ee "/            if \(sus_typ == ar->pm1.cnt.s4_val\) \{ \/\* S4 request \*\//a\                warn_report(\"qapi_event_send_suspend_disk\");\n\
+                \/\/qapi_event_send_suspend_disk();\n\
+                \/\/qemu_system_shutdown_request(SHUTDOWN_CAUSE_GUEST_SHUTDOWN);"
 
 echo "  $file_acpi_cpu_c"
 get_new_string_57
@@ -929,8 +937,8 @@ if [[ "${cpu_vendor:1}" == "AuthenticAMD" ]]; then
         name[3] = 'E' + (i & 0x3);\n\
         append_q35_prt_entry(pkg, i, name);"
 fi
-echo "aml_int(0)); /* PM1a_CNT.SLP_TYP */               -> aml_int(0x07)); /* PM1a_CNT.SLP_TYP */"
-sed -i "$file_acpibuild_c" -Ee "s/aml_int\(0\)\); \/\* PM1a_CNT.SLP_TYP \*\//aml_int(0x07)); \/* PM1a_CNT.SLP_TYP *\//"
+echo "aml_int(0)); /* PM1a_CNT.SLP_TYP */               -> aml_int(7)); /* PM1a_CNT.SLP_TYP */"
+sed -i "$file_acpibuild_c" -Ee "s/aml_int\(0\)\); \/\* PM1a_CNT.SLP_TYP \*\//aml_int(7)); \/* PM1a_CNT.SLP_TYP *\//"
 
 echo "  $file_i386_fwcfg_c"
 get_new_string_57

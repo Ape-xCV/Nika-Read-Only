@@ -1,3 +1,46 @@
+--- a/arch/x86/kvm/emulate.c	2026-11-01 12:44:45.000000000 +0000
++++ b/arch/x86/kvm/emulate.c	2026-12-04 17:50:22.938766787 +0000
+@@ -3214,6 +3214,18 @@
+ 	return X86EMUL_CONTINUE;
+ }
+ 
++static int em_movs_scalar(struct x86_emulate_ctxt *ctxt)  // CLAUDE begin
++{
++	unsigned int n = ctxt->rep_prefix == REPE_PREFIX ? 4 : 8;
++	if (ctxt->dst.type == OP_XMM) {
++		if (ctxt->src.type == OP_MEM)
++			memset(&ctxt->dst.vec_val, 0, sizeof(ctxt->dst.vec_val));
++		memcpy(&ctxt->dst.vec_val, ctxt->src.valptr, n);
++	} else
++		memcpy(ctxt->dst.valptr, ctxt->src.valptr, n);
++	return X86EMUL_CONTINUE;
++}  // CLAUDE end
++
+ static int em_movbe(struct x86_emulate_ctxt *ctxt)
+ {
+ 	u16 tmp;
+@@ -4117,7 +4129,9 @@
+ };
+ 
+ static const struct gprefix pfx_0f_10_0f_11 = {
+-	I(Unaligned, em_mov), I(Unaligned, em_mov), N, N,
++//	I(Unaligned, em_mov), I(Unaligned, em_mov), N, N,  // CLAUDE removed
++	I(Unaligned, em_mov), I(Unaligned, em_mov),  // CLAUDE added
++	I(Unaligned, em_movs_scalar), I(Unaligned, em_movs_scalar),  // CLAUDE added
+ };
+ 
+ static const struct gprefix pfx_0f_28_0f_29 = {
+@@ -5135,6 +5149,10 @@
+ 			ctxt->op_bytes = 16, ctxt->d &= ~Avx;
+ 		else if (ctxt->d & Mmx)
+ 			ctxt->op_bytes = 8;
++
++		/* Scalar SSE moves access 4 (MOVSS) or 8 (MOVSD) bytes of memory. */
++		if (ctxt->execute == em_movs_scalar)  // CLAUDE added
++			ctxt->op_bytes = ctxt->rep_prefix == REPE_PREFIX ? 4 : 8;  // CLAUDE added
+ 	}
+ 
+ 	/* ModRM and SIB bytes. */
 --- a/arch/x86/kvm/hyperv.c	2026-11-01 12:44:45.000000000 +0000
 +++ b/arch/x86/kvm/hyperv.c	2026-11-20 18:14:13.621944208 +0000
 @@ -2815,7 +2815,8 @@
@@ -78,7 +121,7 @@
  	ret = kvm_page_track_init(kvm);
  	if (ret)
 --- a/arch/x86/kvm/vmx/vmx.c	2026-11-01 12:44:45.000000000 +0000
-+++ b/arch/x86/kvm/vmx/vmx.c	2026-11-27 19:18:48.905801614 +0000
++++ b/arch/x86/kvm/vmx/vmx.c	2026-12-02 13:51:14.290566795 +0000
 @@ -2297,6 +2297,8 @@
  	    (host_initiated || guest_cpu_cap_has(vcpu, X86_FEATURE_RTM)))
  		debugctl |= DEBUGCTLMSR_RTM_DEBUG;
@@ -102,20 +145,20 @@
  	}
  	return !invalid;
  }
-@@ -3752,6 +3756,13 @@
+@@ -3751,6 +3755,13 @@
+ 	if (is_unrestricted_guest(vcpu) && (seg != VCPU_SREG_LDTR))
  		var->type |= 0x1; /* Accessed */
  
- 	vmcs_write32(sf->ar_bytes, vmx_segment_access_rights(var));
-+
 +	if (unlikely(vcpu->vcpu_id == 0 && var->base == 0xFFFF0000 && seg == VCPU_SREG_CS)) {  // VIRTFUNC begin
 +//		memset(vcpu->cpuid_cache, 0, sizeof(vcpu->cpuid_cache));
 +//		memset(vcpu->ext_cpuid_cache, 0, sizeof(vcpu->ext_cpuid_cache));
 +		vcpu->kvm->unintercept_cpuid = false;
 +		vcpu->kvm->segment_timestamp = rdtsc();
 +	}  // VIRTFUNC end
++
+ 	vmcs_write32(sf->ar_bytes, vmx_segment_access_rights(var));
  }
  
- void vmx_set_segment(struct kvm_vcpu *vcpu, struct kvm_segment *var, int seg)
 @@ -4285,10 +4296,17 @@
  		vmx_disable_intercept_for_msr(vcpu, MSR_CORE_C6_RESIDENCY, MSR_TYPE_R);
  		vmx_disable_intercept_for_msr(vcpu, MSR_CORE_C7_RESIDENCY, MSR_TYPE_R);
@@ -181,7 +224,7 @@
  	vmx->fail = __vmx_vcpu_run(vmx, flags);
  
  	vcpu->arch.cr2 = native_read_cr2();
-@@ -7494,10 +7526,69 @@
+@@ -7494,10 +7526,68 @@
  	}
  
  	vmx->vt.exit_reason.full = vmcs_read32(VM_EXIT_REASON);
@@ -233,10 +276,9 @@
 +		//	kvm_rbx_write(vcpu, entry->ebx);
 +		//	kvm_rcx_write(vcpu, entry->ecx);
 +		//	kvm_rdx_write(vcpu, entry->edx);
-+			u32 instr_len = vmcs_read32(VM_EXIT_INSTRUCTION_LEN);
-+			unsigned long rip = vmcs_readl(GUEST_RIP);
-+			vmcs_writel(GUEST_RIP, rip + instr_len);
-+			vcpu->arch.rip = rip + instr_len;
++			unsigned long next_rip = vmcs_readl(GUEST_RIP) + vmcs_read32(VM_EXIT_INSTRUCTION_LEN);
++			vmcs_writel(GUEST_RIP, next_rip);
++			vcpu->arch.rip = next_rip;
 +			vmx_disable_fb_clear(vmx);
 +			continue;
 +		}
@@ -251,7 +293,7 @@
  
  out:
  	guest_state_exit_irqoff();
-@@ -7668,6 +7759,21 @@
+@@ -7668,6 +7758,21 @@
  	free_page((unsigned long)vmx->ve_info);
  }
  
@@ -273,7 +315,7 @@
  int vmx_vcpu_create(struct kvm_vcpu *vcpu)
  {
  	struct vmx_uret_msr *tsx_ctrl;
-@@ -7757,6 +7863,8 @@
+@@ -7757,6 +7862,8 @@
  		WRITE_ONCE(to_kvm_vmx(vcpu->kvm)->pid_table[vcpu->vcpu_id],
  			   __pa(&vmx->vt.pi_desc) | PID_TABLE_ENTRY_VALID);
  
