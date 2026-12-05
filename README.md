@@ -412,7 +412,7 @@ sudo chmod 666 /var/lib/libvirt/images/win10.img
   <features>
     <acpi/>
     <apic/>
-    <hyperv mode="custom"/>
+    <hyperv mode="passthrough"/>
     <kvm>
       <hidden state="on"/>
     </kvm>
