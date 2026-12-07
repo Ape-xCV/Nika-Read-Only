@@ -1,3 +1,20 @@
+--- a/arch/x86/kvm/cpuid.c	2026-11-01 12:44:45.000000000 +0000
++++ b/arch/x86/kvm/cpuid.c	2026-12-07 00:20:03.465048554 +0000
+@@ -1469,10 +1469,10 @@
+ 		}
+ 		break;
+ 	case 6: /* Thermal management */
+-		entry->eax = 0x4; /* allow ARAT */
+-		entry->ebx = 0;
+-		entry->ecx = 0;
+-		entry->edx = 0;
++//		entry->eax = 0x4; /* allow ARAT */  // NIKA removed
++//		entry->ebx = 0;  // NIKA removed
++//		entry->ecx = 0;  // NIKA removed
++//		entry->edx = 0;  // NIKA removed
+ 		break;
+ 	/* function 7 has additional index. */
+ 	case 7:
 --- a/arch/x86/kvm/emulate.c	2026-11-01 12:44:45.000000000 +0000
 +++ b/arch/x86/kvm/emulate.c	2026-12-04 17:50:22.938766787 +0000
 @@ -3214,6 +3214,18 @@
@@ -74,7 +91,7 @@
  			ent->eax = 0;
  			ent->ebx = signature[0];
 --- a/arch/x86/kvm/x86.c	2026-11-01 12:44:45.000000000 +0000
-+++ b/arch/x86/kvm/x86.c	2026-12-05 22:22:13.950032782 +0000
++++ b/arch/x86/kvm/x86.c	2026-12-07 14:07:12.643277778 +0000
 @@ -1090,6 +1090,7 @@
  	 * emulated CPU does not support XSAVE (see kvm_vcpu_reset()).
  	 */
@@ -83,15 +100,16 @@
  	if (xcr0 & ~valid_bits)
  		return 1;
  
-@@ -3486,6 +3487,7 @@
+@@ -3486,6 +3487,8 @@
  		return kvm_xen_write_hypercall_page(vcpu, data);
  
  	switch (msr) {
-+	case 0xDB0:  /* VGK_IA32_PKG_HDC_CTL */
++	case 0xDB0:  /* VGK6_IA32_PKG_HDC_CTL */
++	case 0x199:  /* VGK6_IA32_PERF_CTL */
  	case MSR_AMD64_NB_CFG:
  	case MSR_IA32_UCODE_WRITE:
  	case MSR_VM_HSAVE_PA:
-@@ -3638,6 +3640,10 @@
+@@ -3638,6 +3641,10 @@
  			/* R bits, i.e. writes are ignored, but don't fault. */
  			data = data & ~MSR_IA32_MISC_ENABLE_EMON;
  			data |= old_val & MSR_IA32_MISC_ENABLE_EMON;
@@ -102,7 +120,7 @@
  		}
  
  		if (!kvm_check_has_quirk(vcpu->kvm, KVM_X86_QUIRK_MISC_ENABLE_NO_MWAIT) &&
-@@ -3672,6 +3678,7 @@
+@@ -3672,6 +3679,7 @@
  		if (!guest_cpuid_has(vcpu, X86_FEATURE_XSAVES))
  			return KVM_MSR_RET_UNSUPPORTED;
  
@@ -110,18 +128,18 @@
  		if (data & ~vcpu->arch.guest_supported_xss)
  			return 1;
  		if (vcpu->arch.ia32_xss == data)
-@@ -3931,6 +3938,10 @@
+@@ -3931,6 +3939,10 @@
  int kvm_get_msr_common(struct kvm_vcpu *vcpu, struct msr_data *msr_info)
  {
  	switch (msr_info->index) {
 +	case 0xC80:  /* MSR_IA32_DEBUG_INTERFACE */
 +		msr_info->data = 1ULL << 30;  /* Set LOCK (bit 30) */
 +		break;
-+	case 0xDB0:  /* VGK_IA32_PKG_HDC_CTL */
++	case 0xDB0:  /* VGK6_IA32_PKG_HDC_CTL */
  	case MSR_IA32_PLATFORM_ID:
  	case MSR_IA32_EBL_CR_POWERON:
  	case MSR_IA32_LASTBRANCHFROMIP:
-@@ -8529,6 +8540,15 @@
+@@ -8529,6 +8541,15 @@
  		return 0;
  	}
  
@@ -137,7 +155,7 @@
  	kvm_queue_exception_p(vcpu, DB_VECTOR, dr6);
  	return 1;
  }
-@@ -12495,6 +12515,7 @@
+@@ -12495,6 +12516,7 @@
  	kvm->arch.pre_fault_allowed =
  		type == KVM_X86_DEFAULT_VM || type == KVM_X86_SW_PROTECTED_VM;
  	kvm->arch.disabled_quirks = kvm_caps.inapplicable_quirks & kvm_caps.supported_quirks;
@@ -146,7 +164,7 @@
  	ret = kvm_page_track_init(kvm);
  	if (ret)
 --- a/arch/x86/kvm/vmx/vmx.c	2026-11-01 12:44:45.000000000 +0000
-+++ b/arch/x86/kvm/vmx/vmx.c	2026-12-05 22:22:07.645929087 +0000
++++ b/arch/x86/kvm/vmx/vmx.c	2026-12-07 14:07:35.464643773 +0000
 @@ -2297,6 +2297,8 @@
  	    (host_initiated || guest_cpu_cap_has(vcpu, X86_FEATURE_RTM)))
  		debugctl |= DEBUGCTLMSR_RTM_DEBUG;
@@ -201,7 +219,7 @@
 +	vmx_disable_intercept_for_msr(vcpu, 0x1DD,      MSR_TYPE_RW);  /* MSR_IA32_LASTINT_FROM_0 */
 +	vmx_disable_intercept_for_msr(vcpu, 0x1DE,      MSR_TYPE_RW);  /* MSR_IA32_LASTINT_TO_0 */
 +	vmx_disable_intercept_for_msr(vcpu, 0x570,      MSR_TYPE_RW);  /* MSR_IA32_RTIT_CTL */
-+	vmx_disable_intercept_for_msr(vcpu, 0xDB2,      MSR_TYPE_R );  /* VGK_IA32_THREAD_STALL */
++	vmx_disable_intercept_for_msr(vcpu, 0xDB2,      MSR_TYPE_R );  /* VGK6_IA32_THREAD_STALL */
  
  	/* PT MSRs can be passed through iff PT is exposed to the guest. */
  	if (vmx_pt_mode_is_host_guest())
@@ -244,7 +262,7 @@
 +//			  in_eax != 0x02       &&  // Legacy Cache and TLB Descriptor Information
 +//			  in_eax != 0x04       &&  // [Intel] Deterministic Cache Parameters
 +//			  in_eax != 0x8000001D &&  // [AMD] Cache Properties / Deterministic Cache Parameters
-+	//		  in_eax != 0x06       &&  // Thermal and Power Management Features (VGK)
++			  in_eax != 0x06       &&  // Thermal and Power Management Features (VGK)
 +			  in_eax != 0x0A       &&  // Architectural Performance Monitoring (PMU)
 +			  in_eax != 0x0B       &&  // Extended Topology Enumeration (logical processors, SMT, and x2APIC IDs)
 +			  in_eax != 0x1F       &&  // [Intel] V2 Extended Topology Enumeration
@@ -367,11 +385,11 @@
 +	{ { 1, 0x4000000B, 0x7263694D, 0x666F736F, 0x76482074 } },  // '....'  'rciM'  'foso'  'vH t'
 +	{ { 1, 0x31237648, 0x00000000, 0x00000000, 0x00000000 } },  // '1#vH'  '....'  '....'  '....'
 +	{ { 1, 0x00004A61, 0x000A0000, 0x00000000, 0x00000099 } },  // Build:19041  Major/Minor:10/0  **  Revision:153=0x99
-+	{ { 1, 0x0000BFFF, 0x002BB9FF, 0x00000002, 0x31FFFBF6 } },  // **  **  **  0x30FFFBF2 | 0x01000004 DirectSyntheticTimers(24) AccessFrequencyRegs(2)
++	{ { 1, 0x0000BFFF, 0x002BB9FF, 0x00000002, 0x31FFFBF6 } },  // **  **  **  0x30FFFBF2 | 0x01000004 Reserved(24) PerformanceMonitorsAvailable(2)
 +	{ { 1, 0x00060E14, 0x00000000, 0x0000002E, 0x00000000 } },
 +	{ { 1, 0x00000400, 0x00000400, 0x00000324, 0x00000000 } },
 +	{ { 1, 0x0082000F, 0x00000000, 0x00000000, 0x00000000 } },
-+	{ { 1, 0x80000007, 0x00000001, 0x00000000, 0x00000000 } },  // **  0x01 | 0x02 EnlightenedVmcs(1)  **  **
++	{ { 1, 0x80000007, 0x00000003, 0x00000000, 0x00000000 } },  // **  0x01 | 0x02 CreateRootVirtualProcessor(1)  **  **
 +	{ { 1, 0x00000000, 0x00000000, 0x00000000, 0x00000000 } },
 +	{ { 1, 0x00000000, 0x00000000, 0x00000000, 0x00000000 } },
 +	{ { 1, 0x00000000, 0x00000000, 0x00000000, 0x00000000 } },

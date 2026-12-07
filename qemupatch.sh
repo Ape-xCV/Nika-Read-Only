@@ -2151,6 +2151,19 @@ sed -i "$file_cpu_c" -Ee "s/Intel Xeon E3-12xx v2 \(Ivy Bridge\)/${cpu_models[$c
 sed -i "$file_cpu_c" -Ee "/        .name = \"IvyBridge\",/a\        .t4_upgrade = 0x${cpu_sockets[$coffeelake-1]},\n\
         .t4_family = 0x${cpu_families[$coffeelake-1]},"
 sed -i "$file_cpu_c" -Ee "s/Intel Xeon E3-12xx v2 \(Ivy Bridge, IBRS\)/${cpu_models[$coffeelake-1]}/"
+echo "        *eax = env->features[FEAT_6_EAX];"
+echo "        v v v v v v v v v v v v v v v v v"
+echo "        if (kvm_enabled()) {"
+echo "            *ebx = kvm_arch_get_supported_cpuid(kvm_state, 6, 0, R_EBX);"
+echo "            *ecx = kvm_arch_get_supported_cpuid(kvm_state, 6, 0, R_ECX);"
+echo "            *edx = kvm_arch_get_supported_cpuid(kvm_state, 6, 0, R_EDX);"
+echo "        } else { *ebx = *ecx = *edx = 0; }"
+sed -i "$file_cpu_c" -Ee "/        \*eax = env->features\[FEAT_6_EAX\];/{n;N;N;d;}"
+sed -i "$file_cpu_c" -Ee "/        \*eax = env->features\[FEAT_6_EAX\];/a\        if (kvm_enabled()) {\n\
+            *ebx = kvm_arch_get_supported_cpuid(kvm_state, 6, 0, R_EBX);\n\
+            *ecx = kvm_arch_get_supported_cpuid(kvm_state, 6, 0, R_ECX);\n\
+            *edx = kvm_arch_get_supported_cpuid(kvm_state, 6, 0, R_EDX);\n\
+        } else { *ebx = *ecx = *edx = 0; }"
 echo "    DEFINE_PROP_BOOL(\"kvm-pv-enforce-cpuid\", X86CPU, kvm_pv_enforce_cpuid,"
 echo "    v v v v v v v v v v v v"
 echo "                     true),"
