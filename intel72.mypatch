@@ -164,7 +164,7 @@
  	ret = kvm_page_track_init(kvm);
  	if (ret)
 --- a/arch/x86/kvm/vmx/vmx.c	2026-11-01 12:44:45.000000000 +0000
-+++ b/arch/x86/kvm/vmx/vmx.c	2026-12-07 14:07:35.464643773 +0000
++++ b/arch/x86/kvm/vmx/vmx.c	2026-12-07 19:42:06.592468858 +0000
 @@ -2297,6 +2297,8 @@
  	    (host_initiated || guest_cpu_cap_has(vcpu, X86_FEATURE_RTM)))
  		debugctl |= DEBUGCTLMSR_RTM_DEBUG;
@@ -262,7 +262,7 @@
 +//			  in_eax != 0x02       &&  // Legacy Cache and TLB Descriptor Information
 +//			  in_eax != 0x04       &&  // [Intel] Deterministic Cache Parameters
 +//			  in_eax != 0x8000001D &&  // [AMD] Cache Properties / Deterministic Cache Parameters
-+			  in_eax != 0x06       &&  // Thermal and Power Management Features (VGK)
++			  in_eax != 0x06       &&  // Thermal and Power Management Features (VGK6)
 +			  in_eax != 0x0A       &&  // Architectural Performance Monitoring (PMU)
 +			  in_eax != 0x0B       &&  // Extended Topology Enumeration (logical processors, SMT, and x2APIC IDs)
 +			  in_eax != 0x1F       &&  // [Intel] V2 Extended Topology Enumeration
