@@ -434,10 +434,10 @@ sudo chmod 666 /var/lib/libvirt/images/win10.img
   </cpu>
   <clock offset="localtime">
     <timer name="tsc" present="yes" tickpolicy="discard" mode="native"/>
-    <timer name="rtc" present="yes"/>
-    <timer name="pit" present="yes"/>
+    <timer name="rtc" present="yes" tickpolicy="catchup"/>
+    <timer name="pit" present="yes" tickpolicy="delay"/>
     <timer name="hpet" present="no"/>
-    <timer name="hypervclock" present="no"/>
+    <timer name="hypervclock" present="yes"/>
     <timer name="kvmclock" present="no"/>
   </clock>
   ```
