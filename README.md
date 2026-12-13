@@ -319,10 +319,10 @@ pcibridge_8086="a0ef"   # Tiger Lake-LP Shared SRAM
 
 - Run `kernelpatch.sh` to clone, patch, and build custom Linux kernel.
 
-- Install `kernel-6.19.14_tkg_eevdf-1.x86_64`:
+- Install `kernel-7.2.15_tkg_eevdf-1.fc45.x86_64`:
 ```shell
 cd "linux-tkg/RPMs"
-sudo dnf install kernel-6.19.14_tkg_eevdf-1.x86_64.rpm
+sudo dnf install kernel-7.2.15_tkg_eevdf-1.fc45.x86_64.rpm
 ```
 
 - Edit **/etc/default/grub**, add `idle=poll mitigations=auto`:
@@ -1002,14 +1002,14 @@ bcdedit /set testsigning off
 
 ### 7.2. memflow-kvm (not required, install if memflow-win32 error)
 
-- Boot `kernel-6.19.14_tkg_eevdf-1.x86_64`.
+- Boot `kernel-7.2.15_tkg_eevdf-1.fc45.x86_64`.
 
 - Install `dkms`:
 ```shell
 cd "linux-tkg/RPMs"
-sudo dnf install kernel-devel-6.19.14_tkg_eevdf-1.x86_64.rpm
+sudo dnf install kernel-7.2.15_tkg_eevdf-1.fc45.x86_64.rpm
 sudo dnf download dkms
-sudo rpm -i --nodeps dkms-3.4.3-2.fc44.noarch.rpm
+sudo rpm -i --nodeps dkms-3.4.4-1.fc45.noarch.rpm
 echo "compress_modules=no" | sudo tee /etc/dkms/framework.conf.d/nocompress.conf
 sudo wget https://github.com/memflow/memflow-kvm/releases/download/bin-kernel-6.19/memflow-source-only.dkms.tar.gz
 sudo dkms install --archive=memflow-source-only.dkms.tar.gz
@@ -1117,13 +1117,11 @@ sudo mokutil --import my_mok.der
 - Rename and sign your custom Linux kernel:
 ```shell
 sudo dnf install sbsigntools
-sudo mv /boot/vmlinuz-6.19.14_tkg_eevdf /boot/vmlinuz-6.19.14_tkg_eevdf_unsigned
-sudo sbsign --key my_mok.priv --cert my_mok.cer --output /boot/vmlinuz-6.19.14_tkg_eevdf /boot/vmlinuz-6.19.14_tkg_eevdf_unsigned
+sudo mv /boot/vmlinuz-7.2.15_tkg_eevdf /boot/vmlinuz-7.2.15_tkg_eevdf_unsigned
+sudo sbsign --key my_mok.priv --cert my_mok.cer --output /boot/vmlinuz-7.2.15_tkg_eevdf /boot/vmlinuz-7.2.15_tkg_eevdf_unsigned
 ```
 
-### 8.2 Install Hyper-V (mandatory)
-
-- Settings >> Apps >> Programs and Features >> Turn Windows features on or off >> _check_ [x] Hyper-V >> [OK]
+### 8.2 Configure Hyper-V
 
 - Run `Command Prompt` as Administrator and enter:
 ```shell
