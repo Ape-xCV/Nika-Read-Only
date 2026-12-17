@@ -177,7 +177,7 @@
  	ret = kvm_page_track_init(kvm);
  	if (ret)
 --- a/arch/x86/kvm/vmx/vmx.c	2026-11-01 12:44:45.000000000 +0000
-+++ b/arch/x86/kvm/vmx/vmx.c	2026-12-12 23:42:45.264923438 +0000
++++ b/arch/x86/kvm/vmx/vmx.c	2026-12-17 20:28:50.915171821 +0000
 @@ -2297,6 +2297,8 @@
  	    (host_initiated || guest_cpu_cap_has(vcpu, X86_FEATURE_RTM)))
  		debugctl |= DEBUGCTLMSR_RTM_DEBUG;
@@ -364,7 +364,7 @@
 +					break;
 +				}
 +			}
-+			if (function >= 0x40000000 && function <= 0x4000000B) {
++			if (function >= 0x40000000 && function <= 0x4000000C) {
 +				if (!vcpu->kvm->unintercept_cpuid)
 +					goto cpuid_fault;
 +				if (vcpu->hv_cpuid_cache[0x00][0x00].rdy == 1) function = min(function, vcpu->hv_cpuid_cache[0x00][0x00].eax);
