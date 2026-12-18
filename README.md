@@ -1007,7 +1007,7 @@ bcdedit /set testsigning off
 - Install `dkms`:
 ```shell
 cd "linux-tkg/RPMs"
-sudo dnf install kernel-7.2.15_tkg_eevdf-1.fc45.x86_64.rpm
+sudo dnf install kernel-devel-7.2.15_tkg_eevdf-1.fc45.x86_64.rpm
 sudo dnf download dkms
 sudo rpm -i --nodeps dkms-3.4.4-1.fc45.noarch.rpm
 echo "compress_modules=no" | sudo tee /etc/dkms/framework.conf.d/nocompress.conf
