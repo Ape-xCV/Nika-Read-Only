@@ -2173,8 +2173,9 @@ echo "X86CPU, expose_kvm, true),                        -> X86CPU, expose_kvm, f
 sed -i "$file_cpu_c" -Ee "s/X86CPU, expose_kvm, true\),/X86CPU, expose_kvm, false),/"
 
 echo "  $file_cpu_h"
-echo "MCE_BANKS_DEF   10                                -> MCE_BANKS_DEF   32"
-sed -i "$file_cpu_h" -Ee "s/MCE_BANKS_DEF   10/MCE_BANKS_DEF   32/"
+mce_count=$(ls /sys/devices/system/machinecheck/machinecheck0/bank* | wc -l)
+echo "MCE_BANKS_DEF   10                                -> MCE_BANKS_DEF   $mce_count"
+sed -i "$file_cpu_h" -Ee "s/MCE_BANKS_DEF   10/MCE_BANKS_DEF   $mce_count/"
 if [[ "${cpu_vendor:1}" == "GenuineIntel" ]]; then
   echo "MSR_IA32_MISC_ENABLE_DEFAULT    1                 -> MSR_IA32_MISC_ENABLE_DEFAULT    (1ULL << 0 | 1ULL << 20)"
   sed -i "$file_cpu_h" -Ee "s/MSR_IA32_MISC_ENABLE_DEFAULT    1/MSR_IA32_MISC_ENABLE_DEFAULT    (1ULL << 0 | 1ULL << 20)/"
