@@ -1,0 +1,432 @@
+--- a/arch/x86/kvm/cpuid.c	2026-11-01 12:44:45.000000000 +0000
++++ b/arch/x86/kvm/cpuid.c	2026-12-07 00:20:03.465048554 +0000
+@@ -1469,10 +1469,10 @@
+ 		}
+ 		break;
+ 	case 6: /* Thermal management */
+-		entry->eax = 0x4; /* allow ARAT */
+-		entry->ebx = 0;
+-		entry->ecx = 0;
+-		entry->edx = 0;
++//		entry->eax = 0x4; /* allow ARAT */  // NIKA removed
++//		entry->ebx = 0;  // NIKA removed
++//		entry->ecx = 0;  // NIKA removed
++//		entry->edx = 0;  // NIKA removed
+ 		break;
+ 	/* function 7 has additional index. */
+ 	case 7:
+--- a/arch/x86/kvm/emulate.c	2026-11-01 12:44:45.000000000 +0000
++++ b/arch/x86/kvm/emulate.c	2026-12-04 17:50:22.938766787 +0000
+@@ -3214,6 +3214,18 @@
+ 	return X86EMUL_CONTINUE;
+ }
+ 
++static int em_movs_scalar(struct x86_emulate_ctxt *ctxt)  // CLAUDE begin
++{
++	unsigned int n = ctxt->rep_prefix == REPE_PREFIX ? 4 : 8;
++	if (ctxt->dst.type == OP_XMM) {
++		if (ctxt->src.type == OP_MEM)
++			memset(&ctxt->dst.vec_val, 0, sizeof(ctxt->dst.vec_val));
++		memcpy(&ctxt->dst.vec_val, ctxt->src.valptr, n);
++	} else
++		memcpy(ctxt->dst.valptr, ctxt->src.valptr, n);
++	return X86EMUL_CONTINUE;
++}  // CLAUDE end
++
+ static int em_movbe(struct x86_emulate_ctxt *ctxt)
+ {
+ 	u16 tmp;
+@@ -4117,7 +4129,9 @@
+ };
+ 
+ static const struct gprefix pfx_0f_10_0f_11 = {
+-	I(Unaligned, em_mov), I(Unaligned, em_mov), N, N,
++//	I(Unaligned, em_mov), I(Unaligned, em_mov), N, N,  // CLAUDE removed
++	I(Unaligned, em_mov), I(Unaligned, em_mov),  // CLAUDE added
++	I(Unaligned, em_movs_scalar), I(Unaligned, em_movs_scalar),  // CLAUDE added
+ };
+ 
+ static const struct gprefix pfx_0f_28_0f_29 = {
+@@ -5135,6 +5149,10 @@
+ 			ctxt->op_bytes = 16, ctxt->d &= ~Avx;
+ 		else if (ctxt->d & Mmx)
+ 			ctxt->op_bytes = 8;
++
++		/* Scalar SSE moves access 4 (MOVSS) or 8 (MOVSD) bytes of memory. */
++		if (ctxt->execute == em_movs_scalar)  // CLAUDE added
++			ctxt->op_bytes = ctxt->rep_prefix == REPE_PREFIX ? 4 : 8;  // CLAUDE added
+ 	}
+ 
+ 	/* ModRM and SIB bytes. */
+--- a/arch/x86/kvm/hyperv.c	2026-11-01 12:44:45.000000000 +0000
++++ b/arch/x86/kvm/hyperv.c	2026-11-20 18:14:13.621944208 +0000
+@@ -2815,7 +2815,8 @@
+ 
+ 		switch (ent->function) {
+ 		case HYPERV_CPUID_VENDOR_AND_MAX_FUNCTIONS:
+-			memcpy(signature, "Linux KVM Hv", 12);
++//			memcpy(signature, "Linux KVM Hv", 12);  // NIKA removed
++			memcpy(signature, "Microsoft Hv", 12);  // NIKA added
+ 
+ 			ent->eax = HYPERV_CPUID_SYNDBG_PLATFORM_CAPABILITIES;
+ 			ent->ebx = signature[0];
+@@ -2832,7 +2833,8 @@
+ 			 * We implement some Hyper-V 2016 functions so let's use
+ 			 * this version.
+ 			 */
+-			ent->eax = 0x00003839;
++//			ent->eax = 0x00003839;  // NIKA removed
++			ent->eax = 0x00004A61;  // NIKA added
+ 			ent->ebx = 0x000A0000;
+ 			break;
+ 
+@@ -2912,7 +2914,8 @@
+ 			break;
+ 
+ 		case HYPERV_CPUID_SYNDBG_VENDOR_AND_MAX_FUNCTIONS:
+-			memcpy(signature, "Linux KVM Hv", 12);
++//			memcpy(signature, "Linux KVM Hv", 12);  // NIKA removed
++			memcpy(signature, "Microsoft Hv", 12);  // NIKA added
+ 
+ 			ent->eax = 0;
+ 			ent->ebx = signature[0];
+--- a/arch/x86/kvm/x86.c	2026-11-01 12:44:45.000000000 +0000
++++ b/arch/x86/kvm/x86.c	2026-12-29 20:39:56.942762042 +0000
+@@ -546,6 +546,7 @@
+ 		return 0;
+ 
+ 	if (!ignore_msrs) {
++		if ((msr & 0xFFFFFF00) != 0x4B564D00)  // NIKA added
+ 		kvm_debug_ratelimited("unhandled %s: 0x%x data 0x%llx\n",
+ 				      op, msr, *data);
+ 		return ret;
+@@ -1090,6 +1091,7 @@
+ 	 * emulated CPU does not support XSAVE (see kvm_vcpu_reset()).
+ 	 */
+ 	valid_bits = vcpu->arch.guest_supported_xcr0 | XFEATURE_MASK_FP;
++	if (vcpu->kvm->unintercept_cpuid)  // NIKA added
+ 	if (xcr0 & ~valid_bits)
+ 		return 1;
+ 
+@@ -3486,6 +3488,11 @@
+ 		return kvm_xen_write_hypercall_page(vcpu, data);
+ 
+ 	switch (msr) {
++	case 0xC0010064 ... 0xC001006B:  /* MSR_AMD_PSTATE_0 ... MSR_AMD_PSTATE_7 */
++	case 0xC0010062:  /* VGK6_AMD_PERF_CTL */
++	case 0xC00102B1:  /* MSR_AMD_CPPC_ENABLE */
++	case 0xC00102B3:  /* MSR_AMD_CPPC_REQ */
++	case 0xC00102B5:  /* MSR_AMD_CPPC_REQ2 */
+ 	case MSR_AMD64_NB_CFG:
+ 	case MSR_IA32_UCODE_WRITE:
+ 	case MSR_VM_HSAVE_PA:
+@@ -3672,6 +3679,7 @@
+ 		if (!guest_cpuid_has(vcpu, X86_FEATURE_XSAVES))
+ 			return KVM_MSR_RET_UNSUPPORTED;
+ 
++		if (vcpu->kvm->unintercept_cpuid)  // NIKA added
+ 		if (data & ~vcpu->arch.guest_supported_xss)
+ 			return 1;
+ 		if (vcpu->arch.ia32_xss == data)
+@@ -3931,6 +3939,8 @@
+ int kvm_get_msr_common(struct kvm_vcpu *vcpu, struct msr_data *msr_info)
+ {
+ 	switch (msr_info->index) {
++	case 0xC0010064 ... 0xC001006B:  /* MSR_AMD_PSTATE_0 ... MSR_AMD_PSTATE_7 */
++	case 0xC00102B0 ... 0xC00102B5:  /* MSR_AMD_CPPC_CAP1 ENABLE CAP2 REQ STATUS REQ2 */
+ 	case MSR_IA32_PLATFORM_ID:
+ 	case MSR_IA32_EBL_CR_POWERON:
+ 	case MSR_IA32_LASTBRANCHFROMIP:
+@@ -12495,6 +12505,7 @@
+ 	kvm->arch.pre_fault_allowed =
+ 		type == KVM_X86_DEFAULT_VM || type == KVM_X86_SW_PROTECTED_VM;
+ 	kvm->arch.disabled_quirks = kvm_caps.inapplicable_quirks & kvm_caps.supported_quirks;
++	kvm->arch.disabled_quirks |= KVM_X86_QUIRK_FIX_HYPERCALL_INSN | KVM_X86_QUIRK_MISC_ENABLE_NO_MWAIT | KVM_X86_QUIRK_MWAIT_NEVER_UD_FAULTS;  // NIKA added
+ 
+ 	ret = kvm_page_track_init(kvm);
+ 	if (ret)
+--- a/arch/x86/kvm/svm/svm.c	2026-11-01 12:44:45.000000000 +0000
++++ b/arch/x86/kvm/svm/svm.c	2026-12-29 20:52:06.379437647 +0000
+@@ -828,10 +828,22 @@
+ 	svm_set_intercept_for_msr(vcpu, MSR_IA32_SYSENTER_ESP, MSR_TYPE_RW,
+ 				  guest_cpuid_is_intel_compatible(vcpu));
+ 
+-	if (kvm_aperfmperf_in_guest(vcpu->kvm)) {
++//	if (kvm_aperfmperf_in_guest(vcpu->kvm)) {  // NIKA removed
++		svm_disable_intercept_for_msr(vcpu, 0xC00000E8, MSR_TYPE_R );  /* MSR_AMD_APERF_READONLY */
++		svm_disable_intercept_for_msr(vcpu, 0xC00000E7, MSR_TYPE_R );  /* MSR_AMD_MPERF_READONLY */
+ 		svm_disable_intercept_for_msr(vcpu, MSR_IA32_APERF, MSR_TYPE_R);
+ 		svm_disable_intercept_for_msr(vcpu, MSR_IA32_MPERF, MSR_TYPE_R);
+-	}
++//	}  // NIKA removed
++
++	// MSR_AMD_PSTATE_0 ... MSR_AMD_PSTATE_7
++	for (u32 msr = 0xC0010064; msr <= 0xC001006B; msr++) svm_disable_intercept_for_msr(vcpu, msr, MSR_TYPE_R);
++	svm_disable_intercept_for_msr(vcpu, 0xC0010062, MSR_TYPE_R );  /* MSR_AMD_PERF_CTL */
++	svm_disable_intercept_for_msr(vcpu, 0xC0010063, MSR_TYPE_R );  /* MSR_AMD_PERF_STATUS */
++//	vmx_disable_intercept_for_msr(vcpu, 0x198,      MSR_TYPE_R );  /* MSR_IA32_PERF_STATUS */
++//	vmx_disable_intercept_for_msr(vcpu, 0x199,      MSR_TYPE_R );  /* MSR_IA32_PERF_CTL */
++	// MSR_AMD_CPPC_CAP1 ENABLE CAP2 REQ STATUS REQ2
++	for (u32 msr = 0xC00102B0; msr <= 0xC00102B5; msr++) svm_disable_intercept_for_msr(vcpu, msr, MSR_TYPE_R);
++//	vmx_disable_intercept_for_msr(vcpu, 0x770,      MSR_TYPE_R );  /* MSR_PM_ENABLE */
+ 
+ 	if (kvm_cpu_cap_has(X86_FEATURE_SHSTK)) {
+ 		bool shstk_enabled = guest_cpu_cap_has(vcpu, X86_FEATURE_SHSTK);
+@@ -1132,7 +1144,8 @@
+ 	set_dr_intercepts(svm);
+ 
+ 	set_exception_intercept(svm, PF_VECTOR);
+-	set_exception_intercept(svm, UD_VECTOR);
++//	set_exception_intercept(svm, UD_VECTOR);  // NIKA removed
++	clr_exception_intercept(svm, UD_VECTOR);  // NIKA added
+ 	set_exception_intercept(svm, MC_VECTOR);
+ 	set_exception_intercept(svm, AC_VECTOR);
+ 	set_exception_intercept(svm, DB_VECTOR);
+@@ -1877,6 +1890,13 @@
+ 		/* This is symmetric with svm_get_segment() */
+ 		svm->vmcb->save.cpl = (var->dpl & 3);
+ 
++	if (unlikely(vcpu->vcpu_id == 0 && var->base == 0xFFFF0000 && seg == VCPU_SREG_CS)) {  // VIRTFUNC begin
++//		memset(vcpu->cpuid_cache, 0, sizeof(vcpu->cpuid_cache));
++//		memset(vcpu->ext_cpuid_cache, 0, sizeof(vcpu->ext_cpuid_cache));
++		vcpu->kvm->unintercept_cpuid = false;
++		vcpu->kvm->segment_timestamp = rdtsc();
++	}  // VIRTFUNC end
++
+ 	vmcb_mark_dirty(svm->vmcb, VMCB_SEG);
+ }
+ 
+@@ -3150,10 +3170,10 @@
+ 		 * Suppress BTF as KVM doesn't virtualize BTF, but there's no
+ 		 * way to communicate lack of support to the guest.
+ 		 */
+-		if (data & DEBUGCTLMSR_BTF) {
+-			kvm_pr_unimpl_wrmsr(vcpu, MSR_IA32_DEBUGCTLMSR, data);
+-			data &= ~DEBUGCTLMSR_BTF;
+-		}
++//		if (data & DEBUGCTLMSR_BTF) {  // NIKA removed
++//			kvm_pr_unimpl_wrmsr(vcpu, MSR_IA32_DEBUGCTLMSR, data);  // NIKA removed
++//			data &= ~DEBUGCTLMSR_BTF;  // NIKA removed
++//		}  // NIKA removed
+ 
+ 		if (data & DEBUGCTL_RESERVED_BITS)
+ 			return 1;
+@@ -3310,6 +3330,12 @@
+ 
+ static int vmmcall_interception(struct kvm_vcpu *vcpu)
+ {
++	if (svm_get_cpl(vcpu) > 0) {  // NIKA begin
++		//kvm_queue_exception_e(vcpu, GP_VECTOR, 0);
++		kvm_queue_exception(vcpu, UD_VECTOR);  // Hyper-V raises #UD instead of #GP
++		return 1;
++	}  // NIKA end
++
+ 	/*
+ 	 * Inject a #UD if L2 is active and the VMMCALL isn't a Hyper-V TLB
+ 	 * hypercall, as VMMCALL #UDs if it's not intercepted, and this path is
+@@ -4438,6 +4464,51 @@
+ 	return EXIT_FASTPATH_NONE;
+ }
+ 
++static const struct cpuid_cache_regs hv_cpuid_cache_template[0x0D][0x01] = {  // NIKA begin
++	{ { 1, 0x4000000C, 0x7263694D, 0x666F736F, 0x76482074 } },  // '....'  'rciM'  'foso'  'vH t'
++	{ { 1, 0x31237648, 0x00000000, 0x00000000, 0x00000000 } },  // '1#vH'  '....'  '....'  '....'
++	{ { 1, 0x00004A61, 0x000A0000, 0x00000006, 0x00001938 } },  // Build:19041  Major/Minor:10/0  **  Revision:6456
++	{ { 1, 0x00003FFF, 0x002BB9FF, 0x00000002, 0x3DFFFBF6 } },  // **  **  **  0x30FFFBF2 | 0x0D000004 Reserved(27) LBR(26) Reserved(24) PerformanceMonitorsAvailable(2)
++	{ { 1, 0x00062D1C, 0x00000000, 0x0000002E, 0x00000000 } },
++	{ { 1, 0x00000400, 0x00000400, 0x00000324, 0x00000000 } },
++	{ { 1, 0x007200AF, 0x00000000, 0x00000000, 0x00000000 } },
++	{ { 1, 0x80000007, 0x00000003, 0x00000000, 0x00000000 } },  // **  0x01 | 0x02 MwaitIdleStates(1)  **  **
++	{ { 1, 0x00000000, 0x00000000, 0x00000000, 0x00000000 } },
++	{ { 1, 0x00000000, 0x00000000, 0x00000000, 0x00000000 } },
++	{ { 1, 0x00000000, 0x00000000, 0x00000000, 0x00000000 } },
++	{ { 1, 0x001FF002, 0x00000000, 0x00000000, 0x00000000 } },
++	{ { 1, 0x00000000, 0x00000000, 0x00000000, 0x00000000 } }
++};  // NIKA end
++
++static bool raw_cpuid(u32 in_eax)  // NIKA begin
++{
++	return (//in_eax != 0x00       &&  // Maximum Basic Leaf / CPU Vendor ID String
++//			  in_eax != 0x80000000 &&  // Maximum Extended Leaf
++//			  in_eax != 0x80000001 &&  // Extended Processor Info / Feature Flags
++//			  in_eax != 0x02       &&  // Legacy Cache and TLB Descriptor Information
++//			  in_eax != 0x04       &&  // [Intel] Deterministic Cache Parameters
++//			  in_eax != 0x8000001D &&  // [AMD] Cache Properties / Deterministic Cache Parameters
++			  in_eax != 0x06       &&  // Thermal and Power Management Features (VGK6)
++			  in_eax != 0x0A       &&  // Architectural Performance Monitoring (PMU)
++			  in_eax != 0x0B       &&  // Extended Topology Enumeration (logical processors, SMT, and x2APIC IDs)
++			  in_eax != 0x1F       &&  // [Intel] V2 Extended Topology Enumeration
++			  in_eax != 0x8000001E &&  // [AMD] Processor Topology / Extended APIC and Node IDs
++			  in_eax != 0x80000026 &&  // [AMD] Extended CPU Topology Enumeration
++	//		  in_eax != 0x01       &&  // Basic Processor Info / Signature / Feature Flags
++	//		  in_eax != 0x07       &&  // Structured Extended Feature Flags (subleafs: AVX2, AVX-512, etc.)
++	//		  in_eax != 0x0D       &&  // Processor Extended State Enumeration (XSAVE / XRSTOR)
++//			  in_eax != 0x12       &&  // [Intel] Software Guard Extensions (SGX) Capabilities
++//			  in_eax != 0x14       &&  // [Intel] Processor Trace (Intel PT) Capabilities
++//			  in_eax != 0x1D       &&  // [Intel] AMX Tile Information (tile palettes and dimensions)
++//			  in_eax != 0x1E       &&  // [Intel] AMX TMUL Information (tile matrix multiplication)
++//			  in_eax != 0x24       &&  // [Intel] AVX10 Feature Enumeration
++			  in_eax != 0x80000007 &&  // Advanced Power Management / Invariant TSC
++			  in_eax != 0x80000008 &&  // Extended Processor Info / Address Sizes (physical and linear address widths)
++			  in_eax != 0x80000002 &&  // Extended Brand String (bytes  0-15)
++			  in_eax != 0x80000003 &&  // Extended Brand String (bytes 16-31)
++			  in_eax != 0x80000004);   // Extended Brand String (bytes 32-47)
++}  // NIKA end
++
+ static noinstr void svm_vcpu_enter_exit(struct kvm_vcpu *vcpu, unsigned enter_flags)
+ {
+ 	struct svm_cpu_data *sd = per_cpu_ptr(&svm_data, vcpu->cpu);
+@@ -4463,8 +4534,82 @@
+ 		__svm_sev_es_vcpu_run(svm, enter_flags,
+ 				      sev_es_host_save_area(sd));
+ 	else
++for (;;) {  // NIKA added
+ 		__svm_vcpu_run(svm, enter_flags);
+ 
++	if (svm->vmcb->control.exit_code == SVM_EXIT_CPUID) {  // NIKA begin
++		//if (!vcpu->kvm->unintercept_cpuid && rdtsc() - vcpu->kvm->segment_timestamp > 145152000000)  // Intel® Core™ processors >60 seconds
++		if (!vcpu->kvm->unintercept_cpuid && rdtsc() - vcpu->kvm->segment_timestamp > 290304000000)  // Intel® Core™ processors >120 seconds
++			vcpu->kvm->unintercept_cpuid = true;
++		if (!report_ignored_msrs || vcpu->kvm->unintercept_cpuid) {
++			bool cpuid_fault_enabled = (vcpu->arch.msr_misc_features_enables & BIT_ULL(0)) ||  // MSR_MISC_FEATURES_ENABLES_CPUID_FAULT
++									   (vcpu->arch.msr_hwcr & BIT_ULL(35));                    // MSR_K7_HWCR_CPUID_USER_DIS
++			if (cpuid_fault_enabled && svm_get_cpl(vcpu) > 0)
++				goto cpuid_fault;
++			// CHECK: GUEST_RFLAGS for TF (single-stepping)
++//			if (!report_ignored_msrs && (svm->vmcb->save.rflags & X86_EFLAGS_TF))
++//				goto cpuid_fault;
++			u32 function = svm->vmcb->save.rax;  // kvm_rax_read(vcpu);
++			u32 index = kvm_rcx_read(vcpu);
++			struct kvm_cpuid_entry2 *entry = NULL;  // Direct, noinstr-safe lookup
++			for (int i = 0; i < vcpu->arch.cpuid_nent; i++) {
++				if (vcpu->arch.cpuid_entries[i].function == function
++				    && (vcpu->arch.cpuid_entries[i].index == index || !(vcpu->arch.cpuid_entries[i].flags & KVM_CPUID_FLAG_SIGNIFCANT_INDEX))) {
++					entry = &vcpu->arch.cpuid_entries[i];
++					break;
++				}
++			}
++			if (function >= 0x40000000 && function <= 0x4000000C) {
++				if (!vcpu->kvm->unintercept_cpuid)
++					goto cpuid_fault;
++				if (hv_cpuid_cache_template[0x00][0x00].rdy == 1) function = min(function, hv_cpuid_cache_template[0x00][0x00].eax);
++				else                                              function = min(function, 0x4000000C);
++				index = 0;
++				function -= 0x40000000;
++				svm->vmcb->save.rax            = hv_cpuid_cache_template[function][index].eax;
++				vcpu->arch.regs[VCPU_REGS_RAX] = hv_cpuid_cache_template[function][index].eax;
++				vcpu->arch.regs[VCPU_REGS_RBX] = hv_cpuid_cache_template[function][index].ebx;
++				vcpu->arch.regs[VCPU_REGS_RCX] = hv_cpuid_cache_template[function][index].ecx;
++				vcpu->arch.regs[VCPU_REGS_RDX] = hv_cpuid_cache_template[function][index].edx;
++				function += 0x40000000;
++			}
++			else if (entry) {
++				if (!report_ignored_msrs && raw_cpuid(function))
++					asm volatile("cpuid"
++					: "=a"(entry->eax), "=b"(entry->ebx), "=c"(entry->ecx), "=d"(entry->edx)
++					: "a"(function), "c"(index)
++					);
++				if (function == 0x01) entry->ecx |= 1U << 31;  // Hyper-V fix
++				svm->vmcb->save.rax            = entry->eax;
++				vcpu->arch.regs[VCPU_REGS_RAX] = entry->eax;
++				vcpu->arch.regs[VCPU_REGS_RBX] = entry->ebx;
++				vcpu->arch.regs[VCPU_REGS_RCX] = entry->ecx;
++				vcpu->arch.regs[VCPU_REGS_RDX] = entry->edx;
++			}
++			else goto cpuid_fault;
++			kvm_register_mark_dirty(vcpu, VCPU_REGS_RAX);
++			kvm_register_mark_dirty(vcpu, VCPU_REGS_RBX);
++			kvm_register_mark_dirty(vcpu, VCPU_REGS_RCX);
++			kvm_register_mark_dirty(vcpu, VCPU_REGS_RDX);
++		//	kvm_rax_write(vcpu, entry->eax);
++		//	kvm_rbx_write(vcpu, entry->ebx);
++		//	kvm_rcx_write(vcpu, entry->ecx);
++		//	kvm_rdx_write(vcpu, entry->edx);
++			unsigned long next_rip = svm->vmcb->control.next_rip;
++			svm->vmcb->save.rip = next_rip;
++			vcpu->arch.rip = next_rip;
++
++			continue;
++		}
++	}
++cpuid_fault:
++
++
++
++
++	break;
++}  // NIKA end
++
+ 	raw_local_irq_disable();
+ 
+ 	guest_state_exit_irqoff();
+--- a/include/asm-generic/mshyperv.h	2026-11-01 12:44:45.000000000 +0000
++++ b/include/asm-generic/mshyperv.h	2026-11-21 03:19:04.392686106 +0000
+@@ -170,8 +170,12 @@
+ {
+ 	u64 guest_id;
+ 
+-	guest_id = (((u64)HV_LINUX_VENDOR_ID) << 48);
+-	guest_id |= (kernel_version << 16);
++//	guest_id = (((u64)HV_LINUX_VENDOR_ID) << 48);  // NIKA removed
++//	guest_id |= (kernel_version << 16);  // NIKA removed
++	guest_id |= (0x0001ULL << 48);  // 62:48 Vendor:Microsoft
++	guest_id |= (  0x04ULL << 40);  // 47:40   OsId:WindowsNT
++	guest_id |= (  0x0AULL << 32);  // 39:32  Major:10
++	guest_id |=  0x271BULL       ;  // 15:00  Build:10011
+ 
+ 	return guest_id;
+ }
+--- a/include/linux/kvm_host.h	2026-11-01 12:44:45.000000000 +0000
++++ b/include/linux/kvm_host.h	2026-12-28 18:40:37.527098099 +0000
+@@ -322,6 +322,14 @@
+ 	unsigned int len;
+ };
+ 
++struct cpuid_cache_regs {  // NIKA begin
++	u32 rdy;
++	u32 eax;
++	u32 ebx;
++	u32 ecx;
++	u32 edx;
++};  // NIKA end
++
+ struct kvm_vcpu {
+ 	struct kvm *kvm;
+ #ifdef CONFIG_PREEMPT_NOTIFIERS
+@@ -398,6 +406,9 @@
+ 	 */
+ 	struct kvm_memory_slot *last_used_slot;
+ 	u64 last_used_slot_gen;
++
++//	struct cpuid_cache_regs     cpuid_cache[0x25][0x40];  // NIKA added
++//	struct cpuid_cache_regs ext_cpuid_cache[0x27][0x05];  // NIKA added
+ };
+ 
+ /*
+@@ -876,16 +887,24 @@
+ 	struct xarray mem_attr_array;
+ #endif
+ 	char stats_id[KVM_STATS_NAME_SIZE];
++
++	bool unintercept_cpuid;  // NIKA added
++	u64  segment_timestamp;  // NIKA added
+ };
+ 
+ #define kvm_err(fmt, ...) \
+ 	pr_err("kvm [%i]: " fmt, task_pid_nr(current), ## __VA_ARGS__)
+ #define kvm_info(fmt, ...) \
+ 	pr_info("kvm [%i]: " fmt, task_pid_nr(current), ## __VA_ARGS__)
++//#define kvm_debug(fmt, ...) \
++//	pr_debug("kvm [%i]: " fmt, task_pid_nr(current), ## __VA_ARGS__)
+ #define kvm_debug(fmt, ...) \
+-	pr_debug("kvm [%i]: " fmt, task_pid_nr(current), ## __VA_ARGS__)
++	pr_err("dbg [%i]: " fmt, task_pid_nr(current), ## __VA_ARGS__)
++//#define kvm_debug_ratelimited(fmt, ...) \
++//	pr_debug_ratelimited("kvm [%i]: " fmt, task_pid_nr(current), \
++//			     ## __VA_ARGS__)
+ #define kvm_debug_ratelimited(fmt, ...) \
+-	pr_debug_ratelimited("kvm [%i]: " fmt, task_pid_nr(current), \
++	pr_err("dbg_rl [%i]: " fmt, task_pid_nr(current), \
+ 			     ## __VA_ARGS__)
+ #define kvm_pr_unimpl(fmt, ...) \
+ 	pr_err_ratelimited("kvm [%i]: " fmt, \

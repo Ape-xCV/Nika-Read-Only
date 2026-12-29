@@ -428,6 +428,7 @@ sudo chmod 666 /var/lib/libvirt/images/win10.img
     <topology sockets="1" cores="4" threads="2"/>
     <cache mode="passthrough"/>
     <feature policy="disable" name="hypervisor"/>
+    <feature policy="require" name="topoext"/>
     <feature policy="require" name="spec-ctrl"/>
     <feature policy="require" name="stibp"/>
     <feature policy="require" name="ssbd"/>
