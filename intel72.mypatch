@@ -91,7 +91,7 @@
  			ent->eax = 0;
  			ent->ebx = signature[0];
 --- a/arch/x86/kvm/x86.c	2026-11-01 12:44:45.000000000 +0000
-+++ b/arch/x86/kvm/x86.c	2026-12-29 20:11:45.372081900 +0000
++++ b/arch/x86/kvm/x86.c	2026-12-30 17:27:20.602703425 +0000
 @@ -546,6 +546,7 @@
  		return 0;
  
@@ -119,7 +119,7 @@
 +	case 0x19C:  /* MSR_IA32_THERM_STATUS */
 +	case 0x19D:  /* MSR_THERM2_CTL */
 +	case 0x150:  /* MSR_OC_MAILBOX */
-+	case 0x770:  /* MSR_PM_ENABLE */
++//	case 0x770:  /* MSR_PM_ENABLE */
  	case MSR_AMD64_NB_CFG:
  	case MSR_IA32_UCODE_WRITE:
  	case MSR_VM_HSAVE_PA:
