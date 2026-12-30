@@ -1126,7 +1126,7 @@ sudo sbsign --key my_mok.priv --cert my_mok.cer --output /boot/vmlinuz-7.2.15_tk
 
 - Run `Command Prompt` as Administrator and enter:
 ```shell
-bcdedit /set hypervisorlaunchtype auto
+bcdedit /deletevalue hypervisorlaunchtype
 ```
 
 ### 9. Spoof network (if rtl8125/virtio, not required)
