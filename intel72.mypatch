@@ -178,7 +178,7 @@
  	ret = kvm_page_track_init(kvm);
  	if (ret)
 --- a/arch/x86/kvm/vmx/vmx.c	2026-11-01 12:44:45.000000000 +0000
-+++ b/arch/x86/kvm/vmx/vmx.c	2026-12-28 17:56:04.169760985 +0000
++++ b/arch/x86/kvm/vmx/vmx.c	2026-12-30 20:39:48.271794784 +0000
 @@ -2297,6 +2297,8 @@
  	    (host_initiated || guest_cpu_cap_has(vcpu, X86_FEATURE_RTM)))
  		debugctl |= DEBUGCTLMSR_RTM_DEBUG;
@@ -288,7 +288,7 @@
  	[EXIT_REASON_VMCLEAR]		      = handle_vmx_instruction,
  	[EXIT_REASON_VMLAUNCH]		      = handle_vmx_instruction,
  	[EXIT_REASON_VMPTRLD]		      = handle_vmx_instruction,
-@@ -7465,6 +7519,51 @@
+@@ -7465,6 +7519,56 @@
  	kvm_after_interrupt(vcpu);
  }
  
@@ -296,15 +296,20 @@
 +	{ { 1, 0x4000000C, 0x7263694D, 0x666F736F, 0x76482074 } },  // '....'  'rciM'  'foso'  'vH t'
 +	{ { 1, 0x31237648, 0x00000000, 0x00000000, 0x00000000 } },  // '1#vH'  '....'  '....'  '....'
 +	{ { 1, 0x00004A61, 0x000A0000, 0x00000006, 0x00001938 } },  // Build:19041  Major/Minor:10/0  **  Revision:6456
-+	{ { 1, 0x00003FFF, 0x002BB9FF, 0x00000002, 0x3DFFFBF6 } },  // **  **  **  0x30FFFBF2 | 0x0D000004 Reserved(27) LBR(26) Reserved(24) PerformanceMonitorsAvailable(2)
-+	{ { 1, 0x00062D1C, 0x00000000, 0x0000002E, 0x00000000 } },
-+	{ { 1, 0x00000400, 0x00000400, 0x00000324, 0x00000000 } },
-+	{ { 1, 0x007200AF, 0x00000000, 0x00000000, 0x00000000 } },
-+	{ { 1, 0x80000007, 0x00000003, 0x00000000, 0x00000000 } },  // **  0x01 | 0x02 MwaitIdleStates(1)  **  **
++//	{ { 1, 0x00003FFF, 0x002BB9FF, 0x00000002, 0x3DFFFBF6 } },  // **  **  **  0x30FFFBF2 | 0x0D000004 Rsrvd(27) LBR(26) Rsrvd(24) PMU(2)
++	{ { 1, 0x0000BFFF, 0x002BB9FF, 0x00000002, 0x35FFFBF6 } },  // 0x3FFF | 0x8000 InvarTSC(15)  **  **  0x30FFFBF2 | 0x05000004 LBR(26) Rsrvd(24) PMU(2)
++//	{ { 1, 0x00062D1C, 0x00000000, 0x0000002E, 0x00000000 } },  // 0x00060C14 | 0x2108 UseInt4Mbec(13) UseX2ApicMsrs(8) UseApicMsrs(3)  **  **  **
++	{ { 1, 0x00060E14, 0x00000000, 0x0000002E, 0x00000000 } },  // 0x00060C14 | 0x0200 DeprAutoEoi(9)  **  **  **
++//	{ { 1, 0x00000400, 0x00000400, 0x00000324, 0x00000000 } },
++	{ { 1, 0x00000400, 0x00000400, 0x00000648, 0x00000000 } },
++//	{ { 1, 0x007200AF, 0x00000000, 0x00000000, 0x00000000 } },
++	{ { 1, 0x00F200AF, 0x00000000, 0x00000000, 0x00000000 } },
++	{ { 1, 0x80000007, 0x00000003, 0x00000000, 0x00000000 } },  // **  0x01 | 0x02 Mwait(1)  **  **
 +	{ { 1, 0x00000000, 0x00000000, 0x00000000, 0x00000000 } },
 +	{ { 1, 0x00000000, 0x00000000, 0x00000000, 0x00000000 } },
 +	{ { 1, 0x00000000, 0x00000000, 0x00000000, 0x00000000 } },
-+	{ { 1, 0x001FF002, 0x00000000, 0x00000000, 0x00000000 } },
++//	{ { 1, 0x001FF002, 0x00000000, 0x00000000, 0x00000000 } },  // 0x1F vExcep(20) msrBitmap(19) gpaFlush(18) dFlush(17) Major/Minor:F0/02
++	{ { 1, 0x00000000, 0x00000000, 0x00000000, 0x00000000 } },
 +	{ { 1, 0x00000000, 0x00000000, 0x00000000, 0x00000000 } }
 +};  // NIKA end
 +
@@ -340,7 +345,7 @@
  static noinstr void vmx_vcpu_enter_exit(struct kvm_vcpu *vcpu,
  					unsigned int flags)
  {
-@@ -7472,13 +7571,14 @@
+@@ -7472,13 +7576,14 @@
  
  	guest_state_enter_irqoff();
  
@@ -356,7 +361,7 @@
  	vmx->fail = __vmx_vcpu_run(vmx, flags);
  
  	vcpu->arch.cr2 = native_read_cr2();
-@@ -7494,10 +7594,76 @@
+@@ -7494,10 +7599,76 @@
  	}
  
  	vmx->vt.exit_reason.full = vmcs_read32(VM_EXIT_REASON);
